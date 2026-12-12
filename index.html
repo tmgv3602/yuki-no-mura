@@ -192,18 +192,8 @@ AFRAME.registerComponent('village', {
       add(new T.CylinderGeometry(h * 0.2, h * 0.24, 1.2, 10), M.snow, 0, 0.6, 0, t);
     });
 
-    // cabins
-    CABINS.forEach(([x, b, w, d, h]) => {
-      const c = new T.Group(); c.position.set(x, 0, -b); g.add(c);
-      add(new T.BoxGeometry(w, h, d), M.wall, 0, h / 2, 0, c);
-      const roof = add(new T.ConeGeometry(w * 0.78, h * 0.8, 4), M.goldDeep, 0, h + h * 0.4, 0, c);
-      roof.rotation.y = Math.PI / 4; roof.scale.z = d / w;
-      const cap = add(new T.ConeGeometry(w * 0.36, h * 0.38, 4), M.snow, 0, h + h * 0.62, 0, c);
-      cap.rotation.y = Math.PI / 4; cap.scale.set(1.05, 1, (d / w) * 1.05);
-      add(new T.BoxGeometry(w * 0.22, h * 0.36, 1), M.glow, -w * 0.24, h * 0.55, d / 2 + 0.3, c);
-      add(new T.BoxGeometry(w * 0.22, h * 0.36, 1), M.glow, w * 0.26, h * 0.55, d / 2 + 0.3, c);
-      add(new T.BoxGeometry(w * 0.18, h * 0.55, 1), M.wood, 0, h * 0.28, d / 2 + 0.3, c);
-    });
+    // cabins (the model is shared with the little stage, js/stage.js)
+    this.cabins = CABINS.map(([x, b, w, d, h]) => { const c = SnowStage.buildCabin(T, M, w, d, h); c.position.set(x, 0, -b); g.add(c); return c; });
 
     // bird (faces +z in its own space)
     const bird = this.bird = new T.Group(); g.add(bird);
@@ -246,6 +236,8 @@ AFRAME.registerComponent('village', {
   tick(time, dt) {
     const t = time / 1000, d = Math.min(0.1, dt / 1000);
     if (this.el.parentEl.object3D.visible) this.seen += d;
+
+    this.cabins.forEach((c) => SnowStage.animateCabin(c, t));
 
     // bird circles above the real roof
     const ba = -t * 0.42, r = 36;

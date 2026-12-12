@@ -305,6 +305,16 @@
   });
 
   // "写真を共有": save the scene as a picture and hand it to the phone's share sheet (LINE is one of the choices)
+  // The shared picture keeps the scene only: from just above the message board down to the front edge of the ground.
+  function shotCanvas() {
+    const src = renderer.domElement, W = src.width, H = src.height;
+    const py = (x, y, z) => (1 - new T.Vector3(x, y, z).project(cam).y) / 2 * H;
+    const top = Math.max(0, py(0, BH + 30 + 22, -S.STAGE.back - 44) - H * 0.045);
+    const bottom = Math.min(H, Math.max(py(-105, 0, 60), py(105, 0, 60)) + H * 0.03);
+    const out = document.createElement('canvas'); out.width = W; out.height = Math.max(1, Math.round(bottom - top));
+    out.getContext('2d').drawImage(src, 0, top, W, bottom - top, 0, 0, W, out.height);
+    return out;
+  }
   let wantPhoto = false;
   $('photo').addEventListener('click', () => { wantPhoto = true; });
   function sharePhoto(blob) {
@@ -346,7 +356,7 @@
     frame.material.opacity = 1;
     stage.update(t, d, state === 'set' ? 2.0 + shown : 1.6);
     renderer.render(scene, cam);
-    if (wantPhoto) { wantPhoto = false; renderer.domElement.toBlob(sharePhoto, 'image/png'); }
+    if (wantPhoto) { wantPhoto = false; shotCanvas().toBlob(sharePhoto, 'image/png'); }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);

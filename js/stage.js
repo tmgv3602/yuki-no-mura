@@ -32,6 +32,42 @@
     return m;
   }
 
+  /* A cabin: walls, a proper gable roof that sits square on them with a small overhang, snow along the ridge,
+     two lit windows and a door on the front.  M needs wall, goldDeep, snow, glow and wood materials. */
+  function prism(T, halfSpan, rise, length, baseY) {
+    const sh = new T.Shape(); sh.moveTo(-halfSpan, baseY); sh.lineTo(0, baseY + rise); sh.lineTo(halfSpan, baseY); sh.closePath();
+    const geo = new T.ExtrudeGeometry(sh, { depth: length, bevelEnabled: false });
+    geo.translate(0, 0, -length / 2); geo.rotateY(Math.PI / 2);      // ridge runs left to right
+    return geo;
+  }
+  function buildCabin(T, M, w, d, h) {
+    const c = new T.Group(), ov = 2.4, rise = h * 0.72;
+    const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); c.add(o); return o; };
+    add(new T.BoxGeometry(w, h, d), M.wall, 0, h / 2, 0);
+    add(prism(T, d / 2 + ov, rise, w + ov * 2, 0), M.goldDeep, 0, h, 0);
+    add(prism(T, (d / 2 + ov) * 0.3, rise * 0.3 + 1.2, w + ov * 2 + 1.2, 0), M.snow, 0, h + rise * 0.7, 0);   // a thin line of snow along the ridge
+    add(new T.BoxGeometry(w * 0.2, h * 0.36, 1), M.glow, -w * 0.27, h * 0.56, d / 2 + 0.3);
+    add(new T.BoxGeometry(w * 0.2, h * 0.36, 1), M.glow, w * 0.27, h * 0.56, d / 2 + 0.3);
+    add(new T.BoxGeometry(w * 0.17, h * 0.56, 1), M.wood, 0, h * 0.28, d / 2 + 0.3);
+    // chimney just behind the ridge, with a cap of snow and slow puffs of smoke
+    const cw = Math.max(3.4, w * 0.15), cx = w * 0.27, cz = -d * 0.16, cTop = h + rise + 4.5, cBot = h + rise * 0.35;
+    add(new T.BoxGeometry(cw, cTop - cBot, cw), M.wood, cx, (cTop + cBot) / 2, cz);
+    add(new T.BoxGeometry(cw + 1.4, 1.3, cw + 1.4), M.snow, cx, cTop + 0.65, cz);
+    c.userData.smoke = { x: cx, y: cTop + 2, z: cz, puffs: [0, 1, 2].map(() => {
+      const p = new T.Mesh(new T.SphereGeometry(2, 8, 6), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }));
+      c.add(p); return p;
+    }) };
+    return c;
+  }
+  function animateCabin(c, t) {
+    const s = c.userData.smoke; if (!s) return;
+    s.puffs.forEach((p, i) => {
+      const a = (t * 0.16 + i / 3) % 1;
+      p.position.set(s.x + Math.sin(a * 4 + i) * 2.2 + a * 3, s.y + a * 20, s.z);
+      p.scale.setScalar(0.6 + a * 1.3); p.material.opacity = 0.75 * (1 - a);
+    });
+  }
+
   /* A virtual copy of the mat's line art (no marker, no instructions), for the paperless page. */
   function makeGround(T, bg, line) {
     const PX = 4, cv = document.createElement('canvas'); cv.width = 210 * PX; cv.height = 297 * PX;
@@ -111,17 +147,7 @@
       add(new T.CylinderGeometry(h * 0.2, h * 0.24, 1.2, 10), M.snow, 0, 0.6, 0, t);
     });
 
-    CABINS3.forEach(([x, b, w, d, h]) => {
-      const c = new T.Group(); c.position.set(x, 0, -b); g.add(c);
-      add(new T.BoxGeometry(w, h, d), M.wall, 0, h / 2, 0, c);
-      const roof = add(new T.ConeGeometry(w * 0.78, h * 0.8, 4), M.goldDeep, 0, h + h * 0.4, 0, c);
-      roof.rotation.y = Math.PI / 4; roof.scale.z = d / w;
-      const cap = add(new T.ConeGeometry(w * 0.36, h * 0.38, 4), M.snow, 0, h + h * 0.62, 0, c);
-      cap.rotation.y = Math.PI / 4; cap.scale.set(1.05, 1, (d / w) * 1.05);
-      add(new T.BoxGeometry(w * 0.22, h * 0.36, 1), M.glow, -w * 0.24, h * 0.55, d / 2 + 0.3, c);
-      add(new T.BoxGeometry(w * 0.22, h * 0.36, 1), M.glow, w * 0.26, h * 0.55, d / 2 + 0.3, c);
-      add(new T.BoxGeometry(w * 0.18, h * 0.55, 1), M.wood, 0, h * 0.28, d / 2 + 0.3, c);
-    });
+    const cabins = CABINS3.map(([x, b, w, d, h]) => { const c = buildCabin(T, M, w, d, h); c.position.set(x, 0, -b); g.add(c); return c; });
 
     GIFTS3.forEach(([x, b, sz, body, ribbon]) => {
       add(new T.BoxGeometry(sz, sz * 0.8, sz), mat(body), x, sz * 0.4, -b);
@@ -169,6 +195,7 @@
         const f = Math.sin(t * 6.5 + i) * 0.6; wings[0].rotation.z = -f; wings[1].rotation.z = f;
       });
 
+      cabins.forEach((c) => animateCabin(c, t));
       bulbs.forEach((bl, i) => bl.scale.setScalar(0.8 + 0.45 * Math.abs(Math.sin(t * 0.6 + i * 0.9))));
 
       let n = 0;
@@ -219,5 +246,5 @@
     } catch (e) { /* audio is optional */ }
   }
 
-  window.SnowStage = { STAGE, MESSAGE3, makeBoard, build, playMelody };
+  window.SnowStage = { STAGE, MESSAGE3, makeBoard, build, buildCabin, animateCabin, playMelody };
 })();
