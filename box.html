@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>ふたりの小さな舞台</title>
-<meta property="og:title" content="ふたりの小さな舞台">
-<meta property="og:description" content="カメラで箱を写すと、雪の村のまんなかに立ちます。">
+<title>雪の村</title>
+<meta property="og:title" content="雪の村">
+<meta property="og:description" content="箱をカメラで写すと・・・">
 <meta property="og:type" content="website">
 <script>
 /* LINE's built-in browser can block the camera.  LINE opens a link in the phone's own browser when the
@@ -55,9 +55,9 @@
 <video id="cam" playsinline muted autoplay></video>
 <div id="intro">
   <div class="card">
-    <h1>ふたりの小さな舞台</h1>
-    <p>箱をカメラで写すと、<br>雪の村のまんなかに立ちます。</p>
-    <p class="note" id="introNote">次に、カメラを「許可」してください。</p>
+    <h1>雪の村</h1>
+    <p>箱をカメラで写すと・・・</p>
+    <p class="note hide" id="introNote"></p>
     <button id="start" type="button">はじめる</button>
   </div>
 </div>
@@ -86,12 +86,12 @@
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(new T.Color('#9A7B66'));
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1, 10, 6000);
-  const stage = S.build(T, { box: 'none', ground: true, boardY: 124 });
+  // the cut-out is shown about twice life size so it reads as the star; the ground is deep green so a white box stands out
+  const K = 2.1, BW = S.STAGE.w * K, BH = S.STAGE.h * K, CW = 380, CH = 600;
+  const stage = S.build(T, { box: 'none', ground: true, groundColor: '#1F4A3A', lineColor: '#E3B53A', boardY: BH + 30, boxW: BW, boxH: BH });
   scene.add(stage.group);
   scene.add(new T.AmbientLight(0xffffff, 0.3));
 
-  // the cut-out: a standing picture of the box, a little larger than life so it reads as the star
-  const K = 1.5, BW = S.STAGE.w * K, BH = S.STAGE.h * K, CW = 380, CH = 600;
   const cut = document.createElement('canvas'); cut.width = CW; cut.height = CH;
   const cx = cut.getContext('2d');
   const mask = document.createElement('canvas'); mask.width = CW; mask.height = CH;
@@ -123,7 +123,7 @@
   const AW = 96, an = document.createElement('canvas'), actx = an.getContext('2d', { willReadFrequently: true });
   const RW = CW / 2, RH = CH / 2, rf = document.createElement('canvas'); rf.width = RW; rf.height = RH;
   const rctx = rf.getContext('2d', { willReadFrequently: true });
-  let auto = null, lockT = 0, lostT = 0, liveT = 0, thr = 170;
+  let auto = null, lockT = 0, lostT = 0, liveT = 0, thr = 170, gain = 1;
   const boxLike = (r, g, b, T) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx > T && (mx - mn) < mx * 0.26; };
 
   function detect() {
@@ -178,6 +178,12 @@
       if (!pick || score > pick.score) pick = { score, x0, y0, x1, y1 };
     }
     if (!pick) return null;
+    // how bright the box looks to the camera; used to lift a dim, grey-looking box back to white
+    let vs = 0, vn = 0;
+    for (let y = pick.y0; y <= pick.y1; y++) for (let x = pick.x0; x <= pick.x1; x++) {
+      const i = y * AW + x; if (m0[i]) { vs += Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]); vn++; }
+    }
+    if (vn) gain += (Math.max(1, Math.min(1.8, 238 / (vs / vn))) - gain) * 0.25;
     const k = vw / AW, bw = (pick.x1 - pick.x0 + 1) * k, bh = (pick.y1 - pick.y0 + 1) * k;
     const mx = pick.x0 * k + bw / 2, my = pick.y0 * k + bh / 2, h = Math.max(bh, bw * CH / CW) * 1.07, w = h * CW / CH;
     return { x: mx - w / 2, y: my - h / 2, w, h };
@@ -188,7 +194,8 @@
     rctx.globalCompositeOperation = 'source-over'; rctx.clearRect(0, 0, RW, RH); rctx.drawImage(cut, 0, 0, RW, RH);
     const im = rctx.getImageData(0, 0, RW, RH), p = im.data, n = RW * RH, bg = new Uint8Array(n), stack = new Int32Array(n);
     let top = 0, removed = 0;
-    const push = (i) => { if (!bg[i] && !boxLike(p[i * 4], p[i * 4 + 1], p[i * 4 + 2], thr - 12)) { bg[i] = 1; stack[top++] = i; } };
+    const T2 = Math.min(236, thr * gain - 12);
+    const push = (i) => { if (!bg[i] && !boxLike(p[i * 4], p[i * 4 + 1], p[i * 4 + 2], T2)) { bg[i] = 1; stack[top++] = i; } };
     for (let x = 0; x < RW; x++) { push(x); push((RH - 1) * RW + x); }
     for (let y = 0; y < RH; y++) { push(y * RW); push(y * RW + RW - 1); }
     while (top) {
@@ -212,10 +219,31 @@
       sx = (vw - sw) / 2; sy = (vh - sh) / 2;
     }
     cx.globalCompositeOperation = 'source-over'; cx.clearRect(0, 0, CW, CH);
+    cx.filter = auto ? 'brightness(' + gain.toFixed(2) + ')' : 'none';
     cx.drawImage(video, sx, sy, sw, sh, 0, 0, CW, CH);
+    cx.filter = 'none';
     if (auto) refine();
     cx.globalCompositeOperation = 'destination-in'; cx.drawImage(mask, 0, 0);
     tex.needsUpdate = true;
+  }
+
+  /* When the position is fixed: remove the colour cast of the room light, so the box sits in the scene as a warm white. */
+  function balance() {
+    const im = cx.getImageData(0, 0, CW, CH), p = im.data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      if (p[i + 3] < 200) continue;
+      const mx = Math.max(p[i], p[i + 1], p[i + 2]), mn = Math.min(p[i], p[i + 1], p[i + 2]);
+      if (mx > 150 && (mx - mn) < mx * 0.3) { r += p[i]; g += p[i + 1]; b += p[i + 2]; n++; }
+    }
+    if (n < 3000) return;
+    const lim = (v) => Math.max(0.85, Math.min(1.5, v));
+    const gr = lim(247 / (r / n)), gg = lim(242 / (g / n)), gb = lim(232 / (b / n));
+    for (let i = 0; i < p.length; i += 4) {
+      if (!p[i + 3]) continue;
+      p[i] = Math.min(255, p[i] * gr); p[i + 1] = Math.min(255, p[i + 1] * gg); p[i + 2] = Math.min(255, p[i + 2] * gb);
+    }
+    cx.globalCompositeOperation = 'source-over'; cx.putImageData(im, 0, 0); tex.needsUpdate = true;
   }
 
   let hintKey = '';
@@ -245,9 +273,9 @@
     renderer.setSize(w, h, false);
     cam.aspect = w / h;
     const half = Math.tan((cam.fov * Math.PI / 180) / 2);
-    const dist = Math.max(112 / (half * cam.aspect), 100 / half);
+    const dist = Math.max(112 / (half * cam.aspect), (BH * 0.5 + 78) / half);
     elev = cam.aspect < 0.8 ? 0.5 : 0.36;
-    const ty = 46, tz = -S.STAGE.back;
+    const ty = BH * 0.5, tz = -S.STAGE.back + (cam.aspect < 0.8 ? 40 : 0);   // on tall screens, lift the scene clear of the buttons
     cam.position.set(0, ty + dist * Math.sin(elev), tz + dist * Math.cos(elev));
     cam.lookAt(0, ty, tz); cam.updateProjectionMatrix();
     pivot.rotation.x = -elev * 0.55;
@@ -257,6 +285,7 @@
   // states: 'starting' -> 'live' (camera in the frame) -> 'set' (frozen picture, show begins)
   let state = 'starting', shown = 0;
   function setState(s) {
+    if (s === 'set' && state === 'live') balance();
     state = s;
     shoot.classList.toggle('hide', s === 'starting' || demo);
     zoomRow.classList.toggle('hide', s !== 'live');
@@ -271,7 +300,7 @@
   // "LINEで送る": hand this page to someone on LINE; the link opens in their own browser, where the camera works
   $('send').addEventListener('click', () => {
     const url = location.origin + location.pathname + '?openExternalBrowser=1';
-    location.href = 'https://line.me/R/share?text=' + encodeURIComponent('ふたりの小さな舞台\n' + url);
+    location.href = 'https://line.me/R/share?text=' + encodeURIComponent('雪の村\n' + url);
   });
 
   // "写真を共有": save the scene as a picture and hand it to the phone's share sheet (LINE is one of the choices)
@@ -281,7 +310,7 @@
     if (!blob) return;
     const file = new File([blob], 'yuki-no-mura.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: 'ふたりの小さな舞台' }).catch(() => {});
+      navigator.share({ files: [file], title: '雪の村' }).catch(() => {});
     } else {
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name;
       document.body.appendChild(a); a.click(); a.remove();
@@ -302,7 +331,7 @@
   }
   if (demo) { $('intro').classList.add('hide'); useStandIn(''); }
   else {
-    if (window.__inLine) $('introNote').textContent = 'うまく映らないときは、右上のメニューから「ブラウザで開く」を選んでください。';
+    if (window.__inLine) { $('introNote').textContent = 'うまく映らないときは、右上のメニューから「ブラウザで開く」を選んでください。'; $('introNote').classList.remove('hide'); }
     $('start').addEventListener('click', startCamera);
   }
   // someone who arrived through a LINE link does not need the "send on LINE" button

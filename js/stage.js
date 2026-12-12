@@ -33,11 +33,11 @@
   }
 
   /* A virtual copy of the mat's line art (no marker, no instructions), for the paperless page. */
-  function makeGround(T) {
+  function makeGround(T, bg, line) {
     const PX = 4, cv = document.createElement('canvas'); cv.width = 210 * PX; cv.height = 297 * PX;
-    const c = cv.getContext('2d'), gold = '#A87A06';
+    const c = cv.getContext('2d'), gold = line || '#A87A06';
     const X = (x) => (105 + x) * PX, Y = (b) => (297 - 60 - b) * PX;   // mat coordinates -> canvas
-    c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, cv.width, cv.height);
+    c.fillStyle = bg || '#FFFFFF'; c.fillRect(0, 0, cv.width, cv.height);
     c.strokeStyle = gold; c.lineWidth = 1.2 * PX; c.strokeRect(8 * PX, 8 * PX, 194 * PX, 281 * PX);
     c.lineWidth = 0.5 * PX; c.strokeRect(10.5 * PX, 10.5 * PX, 189 * PX, 276 * PX);
     let seed = 1225; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -69,7 +69,8 @@
   }
 
   /* opts.box: 'occluder' (invisible stand-in for the real box), 'demo' (plain visible stand-in), 'none'
-     opts.ground: true to add the virtual mat; opts.boardY: height of the message board */
+     opts.ground: true to add the virtual mat (opts.groundColor, opts.lineColor set its colours);
+     opts.boardY: height of the message board; opts.boxW, opts.boxH: size of the box as shown, if larger than life */
   function build(T, opts) {
     opts = opts || {};
     const lin = (c) => new T.Color(c).convertSRGBToLinear();
@@ -83,7 +84,11 @@
 
     g.add(new T.AmbientLight(0xffffff, 0.55));
     const sun = new T.DirectionalLight(0xffffff, 0.55); sun.position.set(-120, 260, 160); g.add(sun);
-    if (opts.ground) g.add(makeGround(T));
+    if (opts.ground) g.add(makeGround(T, opts.groundColor, opts.lineColor));
+    // the paperless page shows the box larger than life; keep the lights and birds clear of it
+    const boxW = opts.boxW || STAGE.w, boxH = opts.boxH || STAGE.h;
+    const helixR = Math.max(34, boxW / 2 + 12), helixH = Math.max(92, boxH + 26);
+    const birdR = Math.max(38, boxW / 2 + 18), birdY = boxH + (opts.boxH ? 20 : 34);
 
     if (opts.box === 'occluder' || opts.box === 'demo') {
       const occ = add(new T.BoxGeometry(STAGE.w - 4, STAGE.h - 3, STAGE.d - 4), new T.MeshBasicMaterial({ colorWrite: false }), SX, (STAGE.h - 3) / 2, SZ);
@@ -158,8 +163,8 @@
     function update(t, d, seen) {
       const on = ease(clamp01((seen - 0.6) / 2.8));
       birds.forEach(({ bird, wings }, i) => {
-        const ba = -t * 0.4 + i * Math.PI, r = 38;
-        bird.position.set(SX + r * Math.cos(ba), STAGE.h + 34 + Math.sin(t * 1.0 + i * 2) * 5, SZ + r * Math.sin(ba));
+        const ba = -t * 0.4 + i * Math.PI, r = birdR;
+        bird.position.set(SX + r * Math.cos(ba), birdY + Math.sin(t * 1.0 + i * 2) * 5, SZ + r * Math.sin(ba));
         bird.rotation.y = Math.atan2(r * Math.sin(ba), r * Math.cos(ba));
         const f = Math.sin(t * 6.5 + i) * 0.6; wings[0].rotation.z = -f; wings[1].rotation.z = f;
       });
@@ -168,8 +173,8 @@
 
       let n = 0;
       for (let s = 0; s < 2; s++) for (let k = 0; k < NH; k++) {
-        const p = (t * 0.07 + k / NH) % 1, ang = p * 4 * Math.PI + s * Math.PI + t * 0.18, r = 34 - 10 * p;
-        o.position.set(SX + r * Math.cos(ang), 2 + p * 92, SZ + r * Math.sin(ang));
+        const p = (t * 0.07 + k / NH) % 1, ang = p * 4 * Math.PI + s * Math.PI + t * 0.18, r = helixR - 10 * p;
+        o.position.set(SX + r * Math.cos(ang), 2 + p * helixH, SZ + r * Math.sin(ang));
         o.rotation.set(0, t * 1.1 + k, 0); o.scale.setScalar(on * Math.sin(Math.PI * p) * 1.1 + 0.001);
         o.updateMatrix(); helix.setMatrixAt(n++, o.matrix);
       }
