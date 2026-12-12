@@ -102,11 +102,12 @@
     m.arcTo(p, CH - p, p, p, r); m.arcTo(p, p, CW - p, p, r); m.closePath(); m.fill(); m.fill();
   })();
   const tex = new T.CanvasTexture(cut); tex.encoding = T.sRGBEncoding;
-  const pivot = new T.Group(); pivot.position.set(S.STAGE.x, 0.5, -S.STAGE.back); scene.add(pivot);
+  // stand the box so that its bottom edge sits on the middle of the dotted circle
+  const pivot = new T.Group(); pivot.position.set(S.STAGE.x, 0.5, -S.STAGE.back + 16); scene.add(pivot);
   const plane = new T.Mesh(new T.PlaneGeometry(BW, BH), new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.03 }));
-  plane.position.y = BH / 2; pivot.add(plane);
+  plane.position.y = BH / 2 - BH * 0.045; pivot.add(plane);   // the picture has a thin clear margin below the box
   const frame = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(BW * 0.94, BH * 0.96)), new T.LineBasicMaterial({ color: lin('#E9C766') }));
-  frame.position.set(0, BH / 2, 0.4); pivot.add(frame);
+  frame.position.set(0, BH / 2 - BH * 0.045, 0.4); pivot.add(frame);
 
   function drawStandIn() {
     cx.globalCompositeOperation = 'source-over';
