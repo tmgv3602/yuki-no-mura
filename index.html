@@ -165,7 +165,8 @@ AFRAME.registerComponent('village', {
     const M = this.M = {
       gold: mat('#C2921A'), goldDeep: mat('#A87A06'), snow: mat('#FFFFFF'), wall: mat('#F4E9CF'), wood: mat('#6B4A12'),
       ink: mat('#1C1B22'), glow: mat('#FFD466', { emissive: '#FFC233', emissiveIntensity: 0.9 }),
-      star: mat('#E9C766', { emissive: '#E9C766', emissiveIntensity: 0.6 }), wing: mat('#DCE5F5')
+      star: mat('#E9C766', { emissive: '#E9C766', emissiveIntensity: 0.6 }), wing: mat('#DCE5F5'),
+      cabinWall: mat('#9A6740'), cabinDoor: mat('#3E2915')
     };
     const add = (geo, m, x, y, z, parent) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); (parent || g).add(o); return o; };
 

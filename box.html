@@ -86,9 +86,9 @@
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(new T.Color('#9A7B66'));
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1, 10, 6000);
-  // the cut-out is shown about twice life size so it reads as the star; the ground is deep green so a white box stands out
+  // the cut-out is shown about twice life size so it reads as the star; it stands on a green disc in a snowy field
   const K = 2.1, BW = S.STAGE.w * K, BH = S.STAGE.h * K, CW = 380, CH = 600;
-  const stage = S.build(T, { box: 'none', ground: true, groundColor: '#1F4A3A', lineColor: '#E3B53A', boardY: BH + 30, boxW: BW, boxH: BH });
+  const stage = S.build(T, { box: 'none', ground: true, groundStyle: { bg: '#FFFFFF', line: '#B8870A', disc: '#1F4A3A', snow: true }, boardY: BH + 30, boxW: BW, boxH: BH });
   scene.add(stage.group);
   scene.add(new T.AmbientLight(0xffffff, 0.3));
 
@@ -105,7 +105,9 @@
   // stand the box so that its bottom edge sits on the middle of the dotted circle
   const pivot = new T.Group(); pivot.position.set(S.STAGE.x, 0.5, -S.STAGE.back + 16); scene.add(pivot);
   const plane = new T.Mesh(new T.PlaneGeometry(BW, BH), new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.03 }));
-  plane.position.y = BH / 2 - BH * 0.045; pivot.add(plane);   // the picture has a thin clear margin below the box
+  plane.position.y = BH / 2 - BH * 0.045; pivot.add(plane);
+  const rim = new T.Mesh(new T.PlaneGeometry(BW, BH), new T.MeshBasicMaterial({ map: tex, color: lin('#8A6204'), transparent: true, alphaTest: 0.03 }));
+  rim.position.set(0, plane.position.y, -0.8); rim.scale.set(1.045, 1.03, 1); pivot.add(rim);   // the picture has a thin clear margin below the box
   const frame = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(BW * 0.94, BH * 0.96)), new T.LineBasicMaterial({ color: lin('#E9C766') }));
   frame.position.set(0, BH / 2 - BH * 0.045, 0.4); pivot.add(frame);
 

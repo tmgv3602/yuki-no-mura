@@ -5,7 +5,7 @@
   const STAGE = { x: 0, back: 96, w: 38, d: 18, h: 60 };
   const TREES3 = [[-80, 150, 70], [82, 152, 80], [-92, 70, 48], [92, 76, 45], [40, 186, 58], [-38, 188, 55]];
   const CABINS3 = [[-78, 6, 34, 26, 20], [80, 10, 26, 20, 16]];
-  const GIFTS3 = [[-60, 150, 11, '#F4E9CF', '#A87A06'], [-70, 136, 8, '#F0A8A4', '#FFFDF7'], [62, 150, 10, '#F0A8A4', '#FFFDF7'], [104, 142, 8, '#F4E9CF', '#A87A06']];
+  const GIFTS3 = [[-60, 150, 11, '#1F4A3A', '#E3B53A'], [-70, 136, 8, '#C8504A', '#FFFDF7'], [62, 150, 10, '#C8504A', '#FFFDF7'], [104, 142, 8, '#1F4A3A', '#E3B53A']];
   const LOOP3 = { x: 0, back: 96, rx: 56, rb: 40 };
   const MESSAGE3 = ['Joyeux Noël'];
 
@@ -43,12 +43,12 @@
   function buildCabin(T, M, w, d, h) {
     const c = new T.Group(), ov = 2.4, rise = h * 0.72;
     const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); c.add(o); return o; };
-    add(new T.BoxGeometry(w, h, d), M.wall, 0, h / 2, 0);
+    add(new T.BoxGeometry(w, h, d), M.cabinWall || M.wall, 0, h / 2, 0);
     add(prism(T, d / 2 + ov, rise, w + ov * 2, 0), M.goldDeep, 0, h, 0);
     add(prism(T, (d / 2 + ov) * 0.3, rise * 0.3 + 1.2, w + ov * 2 + 1.2, 0), M.snow, 0, h + rise * 0.7, 0);   // a thin line of snow along the ridge
     add(new T.BoxGeometry(w * 0.2, h * 0.36, 1), M.glow, -w * 0.27, h * 0.56, d / 2 + 0.3);
     add(new T.BoxGeometry(w * 0.2, h * 0.36, 1), M.glow, w * 0.27, h * 0.56, d / 2 + 0.3);
-    add(new T.BoxGeometry(w * 0.17, h * 0.56, 1), M.wood, 0, h * 0.28, d / 2 + 0.3);
+    add(new T.BoxGeometry(w * 0.17, h * 0.56, 1), M.cabinDoor || M.wood, 0, h * 0.28, d / 2 + 0.3);
     // chimney just behind the ridge, with a cap of snow and slow puffs of smoke
     const cw = Math.max(3.4, w * 0.15), cx = w * 0.27, cz = -d * 0.16, cTop = h + rise + 4.5, cBot = h + rise * 0.35;
     add(new T.BoxGeometry(cw, cTop - cBot, cw), M.wood, cx, (cTop + cBot) / 2, cz);
@@ -69,25 +69,51 @@
   }
 
   /* A virtual copy of the mat's line art (no marker, no instructions), for the paperless page. */
-  function makeGround(T, bg, line) {
+  function makeGround(T, o) {
+    o = o || {};
     const PX = 4, cv = document.createElement('canvas'); cv.width = 210 * PX; cv.height = 297 * PX;
-    const c = cv.getContext('2d'), gold = line || '#A87A06';
+    const c = cv.getContext('2d'), gold = o.line || '#A87A06';
     const X = (x) => (105 + x) * PX, Y = (b) => (297 - 60 - b) * PX;   // mat coordinates -> canvas
-    c.fillStyle = bg || '#FFFFFF'; c.fillRect(0, 0, cv.width, cv.height);
+    c.fillStyle = o.bg || '#FFFFFF'; c.fillRect(0, 0, cv.width, cv.height);
+    let seed = 1225; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    if (o.snow) {
+      // snowy ground: soft drifts, speckles and a few six-armed flakes in pale blue
+      c.lineCap = 'round';
+      c.strokeStyle = '#EAF0F8'; c.lineWidth = 7 * PX;
+      for (let n = 0; n < 9; n++) {
+        const x = -90 + rnd() * 180, b = -40 + rnd() * 250, w = 26 + rnd() * 40;
+        c.beginPath(); c.moveTo(X(x - w / 2), Y(b)); c.quadraticCurveTo(X(x), Y(b + 5 + rnd() * 5), X(x + w / 2), Y(b)); c.stroke();
+      }
+      c.fillStyle = '#D3DFEE';
+      for (let n = 0; n < 260; n++) { c.beginPath(); c.arc(X(-98 + rnd() * 196), Y(-52 + rnd() * 282), (0.5 + rnd() * 1.0) * PX, 0, 6.2832); c.fill(); }
+      c.strokeStyle = '#BFD0E6'; c.lineWidth = 0.7 * PX;
+      for (let n = 0; n < 30; n++) {
+        const x = -94 + rnd() * 188, b = -48 + rnd() * 274, r = 2.6 + rnd() * 2.6, a0 = rnd() * 1.05;
+        for (let k = 0; k < 3; k++) {
+          const a = a0 + k * 1.0472, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+          c.beginPath(); c.moveTo(X(x - dx), Y(b - dy)); c.lineTo(X(x + dx), Y(b + dy)); c.stroke();
+        }
+      }
+    } else {
+      c.fillStyle = gold;
+      for (let n = 0; n < 90;) {
+        const x = -92 + rnd() * 184, b = -44 + rnd() * 250;
+        if (Math.abs(x) < 60 && b > 44 && b < 148) continue;
+        c.beginPath(); c.arc(X(x), Y(b), (0.5 + rnd() * 0.5) * PX, 0, 6.2832); c.fill(); n++;
+      }
+    }
     c.strokeStyle = gold; c.lineWidth = 1.2 * PX; c.strokeRect(8 * PX, 8 * PX, 194 * PX, 281 * PX);
     c.lineWidth = 0.5 * PX; c.strokeRect(10.5 * PX, 10.5 * PX, 189 * PX, 276 * PX);
-    let seed = 1225; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    c.fillStyle = gold;
-    for (let n = 0; n < 90;) {
-      const x = -92 + rnd() * 184, b = -44 + rnd() * 250;
-      if (Math.abs(x) < 60 && b > 44 && b < 148) continue;
-      c.beginPath(); c.arc(X(x), Y(b), (0.5 + rnd() * 0.5) * PX, 0, 6.2832); c.fill(); n++;
+    if (o.disc) {      // the round stage under the box
+      c.fillStyle = o.disc; c.beginPath(); c.ellipse(X(LOOP3.x), Y(LOOP3.back), (LOOP3.rx + 5) * PX, (LOOP3.rb + 5) * PX, 0, 0, 6.2832); c.fill();
+      c.strokeStyle = gold; c.lineWidth = 0.9 * PX; c.stroke();
     }
+    c.fillStyle = o.disc ? '#E9C766' : gold;
     for (let k = 0; k < 48; k++) {
       const a = 6.2832 * k / 48;
       c.beginPath(); c.arc(X(LOOP3.x + LOOP3.rx * Math.cos(a)), Y(LOOP3.back + LOOP3.rb * Math.sin(a)), 0.8 * PX, 0, 6.2832); c.fill();
     }
-    c.lineWidth = 0.8 * PX;
+    c.fillStyle = gold; c.strokeStyle = gold; c.lineWidth = 0.8 * PX;
     TREES3.forEach(([x, b]) => {
       c.beginPath(); c.arc(X(x), Y(b), 5.5 * PX, 0, 6.2832); c.stroke();
       c.beginPath(); c.arc(X(x), Y(b), 2.6 * PX, 0, 6.2832); c.fill();
@@ -105,7 +131,7 @@
   }
 
   /* opts.box: 'occluder' (invisible stand-in for the real box), 'demo' (plain visible stand-in), 'none'
-     opts.ground: true to add the virtual mat (opts.groundColor, opts.lineColor set its colours);
+     opts.ground: true to add the virtual mat (opts.groundStyle: { bg, line, disc, snow });
      opts.boardY: height of the message board; opts.boxW, opts.boxH: size of the box as shown, if larger than life */
   function build(T, opts) {
     opts = opts || {};
@@ -114,13 +140,14 @@
     const mat = (c, o) => { o = Object.assign({}, o || {}); if (o.emissive) o.emissive = lin(o.emissive); return new T.MeshStandardMaterial(Object.assign({ color: lin(c), flatShading: true, roughness: 0.9, metalness: 0 }, o)); };
     const basic = (c) => new T.MeshBasicMaterial({ color: lin(c) });
     const M = { gold: mat('#C2921A'), goldDeep: mat('#A87A06'), snow: mat('#FFFFFF'), wall: mat('#F4E9CF'), wood: mat('#6B4A12'), ink: mat('#1C1B22'),
-      glow: mat('#FFD466', { emissive: '#FFC233', emissiveIntensity: 0.9 }), star: mat('#E9C766', { emissive: '#E9C766', emissiveIntensity: 0.6 }), wing: mat('#DCE5F5') };
+      glow: mat('#FFD466', { emissive: '#FFC233', emissiveIntensity: 0.9 }), star: mat('#E9C766', { emissive: '#E9C766', emissiveIntensity: 0.6 }), wing: mat('#DCE5F5'),
+      cabinWall: mat('#9A6740'), cabinDoor: mat('#3E2915') };
     const add = (geo, m, x, y, z, parent) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); (parent || g).add(o); return o; };
     const SX = STAGE.x, SZ = -STAGE.back;
 
     g.add(new T.AmbientLight(0xffffff, 0.55));
     const sun = new T.DirectionalLight(0xffffff, 0.55); sun.position.set(-120, 260, 160); g.add(sun);
-    if (opts.ground) g.add(makeGround(T, opts.groundColor, opts.lineColor));
+    if (opts.ground) g.add(makeGround(T, opts.groundStyle));
     // the paperless page shows the box larger than life; keep the lights and birds clear of it
     const boxW = opts.boxW || STAGE.w, boxH = opts.boxH || STAGE.h;
     const helixR = Math.max(34, boxW / 2 + 12), helixH = Math.max(92, boxH + 26);
