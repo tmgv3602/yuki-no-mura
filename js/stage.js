@@ -108,6 +108,10 @@
       c.fillStyle = o.disc; c.beginPath(); c.ellipse(X(LOOP3.x), Y(LOOP3.back), (LOOP3.rx + 5) * PX, (LOOP3.rb + 5) * PX, 0, 0, 6.2832); c.fill();
       c.strokeStyle = gold; c.lineWidth = 0.9 * PX; c.stroke();
     }
+    if (o.shadow) {    // a soft blue shadow on the snow where the box stands
+      c.fillStyle = '#C6D4E8'; c.beginPath(); c.ellipse(X(LOOP3.x), Y(LOOP3.back - 15), 46 * PX, 9 * PX, 0, 0, 6.2832); c.fill();
+      c.fillStyle = '#B3C5DF'; c.beginPath(); c.ellipse(X(LOOP3.x), Y(LOOP3.back - 15), 38 * PX, 5.5 * PX, 0, 0, 6.2832); c.fill();
+    }
     c.fillStyle = o.disc ? '#E9C766' : gold;
     for (let k = 0; k < 48; k++) {
       const a = 6.2832 * k / 48;
@@ -131,7 +135,7 @@
   }
 
   /* opts.box: 'occluder' (invisible stand-in for the real box), 'demo' (plain visible stand-in), 'none'
-     opts.ground: true to add the virtual mat (opts.groundStyle: { bg, line, disc, snow });
+     opts.ground: true to add the virtual mat (opts.groundStyle: { bg, line, disc, snow, shadow });
      opts.boardY: height of the message board; opts.boxW, opts.boxH: size of the box as shown, if larger than life */
   function build(T, opts) {
     opts = opts || {};

@@ -86,9 +86,9 @@
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(new T.Color('#9A7B66'));
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1, 10, 6000);
-  // the cut-out is shown about twice life size so it reads as the star; it stands on a green disc in a snowy field
+  // the cut-out is shown about twice life size so it reads as the star; it stands in a snowy field, inside a dotted gold ring
   const K = 2.1, BW = S.STAGE.w * K, BH = S.STAGE.h * K, CW = 380, CH = 600;
-  const stage = S.build(T, { box: 'none', ground: true, groundStyle: { bg: '#FFFFFF', line: '#B8870A', disc: '#1F4A3A', snow: true }, boardY: BH + 30, boxW: BW, boxH: BH });
+  const stage = S.build(T, { box: 'none', ground: true, groundStyle: { bg: '#FFFFFF', line: '#B8870A', snow: true, shadow: true }, boardY: BH + 30, boxW: BW, boxH: BH });
   scene.add(stage.group);
   scene.add(new T.AmbientLight(0xffffff, 0.3));
 
@@ -356,7 +356,7 @@
     if (state === 'live') { track(d); if (state === 'live') drawCamera(); }
     if (state === 'set') shown += d;
     frame.material.opacity = 1;
-    stage.update(t, d, state === 'set' ? 2.0 + shown : 1.6);
+    stage.update(t, d, state === 'set' ? 6 + shown * 2.4 : 1.6);   // once the position is fixed, the board rises within about a second
     renderer.render(scene, cam);
     if (wantPhoto) { wantPhoto = false; shotCanvas().toBlob(sharePhoto, 'image/png'); }
     requestAnimationFrame(loop);
