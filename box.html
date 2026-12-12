@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>ふたりの小さな舞台</title>
+<meta property="og:title" content="ふたりの小さな舞台">
+<meta property="og:description" content="カメラで箱を写すと、雪の村のまんなかに立ちます。">
+<meta property="og:type" content="website">
+<script>
+/* LINE's built-in browser can block the camera.  LINE opens a link in the phone's own browser when the
+   address carries openExternalBrowser=1, so add it once if we find ourselves inside LINE. */
+(function () {
+  var inLine = / Line\//i.test(navigator.userAgent);
+  if (inLine && location.search.indexOf('openExternalBrowser=1') < 0) {
+    location.replace(location.origin + location.pathname + '?openExternalBrowser=1' + location.hash);
+  }
+  window.__inLine = inLine;
+})();
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9A7B66; }
+  body, button { font-family: "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #cam { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+  #hint {
+    position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 10;
+    max-width: 90vw; box-sizing: border-box; padding: 13px 18px; font-size: 18px; font-weight: 700; line-height: 1.6; text-align: center;
+    color: #F6F1E4; background: rgba(11, 18, 48, .93); border: 2px solid #E9C766; border-radius: 4px; transition: opacity .4s;
+  }
+  #hint.off { opacity: 0; pointer-events: none; }
+  #panel { position: fixed; left: 0; right: 0; bottom: 18px; z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 14px; }
+  #zoomRow { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: #F6F1E4; font-size: 17px; font-weight: 700;
+    background: rgba(11, 18, 48, .93); border: 2px solid #E9C766; border-radius: 4px; }
+  #zoom { width: min(52vw, 260px); accent-color: #E9C766; }
+  #buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  button { padding: 14px 20px; font-size: 18px; font-weight: 700; letter-spacing: .06em; border-radius: 4px; cursor: pointer;
+    color: #0B1230; background: #E9C766; border: 2px solid #F6F1E4; }
+  button.sub { color: #F6F1E4; background: rgba(11, 18, 48, .93); border-color: #E9C766; }
+  button:focus-visible, #zoom:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 3px; }
+  .hide { display: none !important; }
+  #intro { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: rgba(11, 18, 48, .96); color: #F6F1E4; text-align: center; }
+  #intro .card { max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  #intro h1 { margin: 0; font-family: "Noto Serif CJK JP", "Noto Serif JP", "Hiragino Mincho ProN", serif; font-size: 28px; letter-spacing: .14em; color: #E9C766; }
+  #intro p { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.8; }
+  #intro .note { font-size: 17px; font-weight: 500; }
+  #start { padding: 17px 44px; font-size: 21px; }
+</style>
+<script src="lib/aframe.min.js"></script>
+<script src="js/stage.js"></script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+<div id="intro">
+  <div class="card">
+    <h1>ふたりの小さな舞台</h1>
+    <p>箱をカメラで写すと、<br>雪の村のまんなかに立ちます。</p>
+    <p class="note" id="introNote">次に、カメラを「許可」してください。</p>
+    <button id="start" type="button">はじめる</button>
+  </div>
+</div>
+<div id="hint" class="off">カメラを準備しています</div>
+<div id="panel">
+  <label id="zoomRow" class="hide" for="zoom">枠の大きさ <input id="zoom" type="range" min="25" max="95" value="55"></label>
+  <div id="buttons">
+    <button id="shoot" type="button" class="hide">この位置で決める</button>
+    <button id="music" type="button" class="sub">オルゴールを鳴らす</button>
+    <button id="photo" type="button" class="sub hide">写真を共有</button>
+    <button id="send" type="button" class="sub">LINEで送る</button>
+  </div>
+</div>
+
+<script>
+/* Paperless version: the phone camera films the real box; the picture inside the gold frame is cut out
+   and stood in the middle of a fully virtual village.  Add "#demo" to the address to try it with a plain stand-in box. */
+(() => {
+  const T = THREE, S = SnowStage, lin = (c) => new T.Color(c).convertSRGBToLinear();
+  const $ = (id) => document.getElementById(id);
+  const hint = $('hint'), shoot = $('shoot'), zoomRow = $('zoomRow'), zoom = $('zoom'), video = $('cam');
+  const demo = location.hash === '#demo';
+
+  const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true });
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(new T.Color('#9A7B66'));
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1, 10, 6000);
+  const stage = S.build(T, { box: 'none', ground: true, boardY: 124 });
+  scene.add(stage.group);
+  scene.add(new T.AmbientLight(0xffffff, 0.3));
+
+  // the cut-out: a standing picture of the box, a little larger than life so it reads as the star
+  const K = 1.5, BW = S.STAGE.w * K, BH = S.STAGE.h * K, CW = 380, CH = 600;
+  const cut = document.createElement('canvas'); cut.width = CW; cut.height = CH;
+  const cx = cut.getContext('2d');
+  const mask = document.createElement('canvas'); mask.width = CW; mask.height = CH;
+  (() => {
+    const m = mask.getContext('2d'), r = 16, p = 12;
+    m.shadowColor = '#fff'; m.shadowBlur = 10; m.fillStyle = '#fff';
+    m.beginPath(); m.moveTo(p + r, p); m.arcTo(CW - p, p, CW - p, CH - p, r); m.arcTo(CW - p, CH - p, p, CH - p, r);
+    m.arcTo(p, CH - p, p, p, r); m.arcTo(p, p, CW - p, p, r); m.closePath(); m.fill(); m.fill();
+  })();
+  const tex = new T.CanvasTexture(cut); tex.encoding = T.sRGBEncoding;
+  const pivot = new T.Group(); pivot.position.set(S.STAGE.x, 0.5, -S.STAGE.back); scene.add(pivot);
+  const plane = new T.Mesh(new T.PlaneGeometry(BW, BH), new T.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.03 }));
+  plane.position.y = BH / 2; pivot.add(plane);
+  const frame = new T.LineSegments(new T.EdgesGeometry(new T.PlaneGeometry(BW * 0.94, BH * 0.96)), new T.LineBasicMaterial({ color: lin('#E9C766') }));
+  frame.position.set(0, BH / 2, 0.4); pivot.add(frame);
+
+  function drawStandIn() {
+    cx.globalCompositeOperation = 'source-over';
+    cx.fillStyle = '#FBF6EA'; cx.fillRect(0, 0, CW, CH);
+    cx.fillStyle = '#A87A06'; cx.fillRect(0, 40, CW, 26);
+    cx.strokeStyle = '#A87A06'; cx.lineWidth = 6; cx.strokeRect(34, 110, CW - 68, CH - 170);
+    cx.globalCompositeOperation = 'destination-in'; cx.drawImage(mask, 0, 0);
+    tex.needsUpdate = true;
+  }
+  /* ---- automatic framing ----
+     The box is pale and almost colourless, so we look for the biggest bright, low-saturation, upright rectangle
+     in a tiny copy of the camera picture.  No model to download; it needs the box to sit on something darker
+     or more colourful than itself. */
+  const AW = 96, an = document.createElement('canvas'), actx = an.getContext('2d', { willReadFrequently: true });
+  const RW = CW / 2, RH = CH / 2, rf = document.createElement('canvas'); rf.width = RW; rf.height = RH;
+  const rctx = rf.getContext('2d', { willReadFrequently: true });
+  let auto = null, lockT = 0, lostT = 0, liveT = 0, thr = 170;
+  const boxLike = (r, g, b, T) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx > T && (mx - mn) < mx * 0.26; };
+
+  function detect() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    const ah = Math.max(8, Math.round(AW * vh / vw));
+    if (an.width !== AW || an.height !== ah) { an.width = AW; an.height = ah; }
+    actx.drawImage(video, 0, 0, AW, ah);
+    const px = actx.getImageData(0, 0, AW, ah).data, n = AW * ah;
+    // brightness threshold (Otsu)
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < n; i++) hist[Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2])]++;
+    let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+    let sumB = 0, wB = 0, best = 0, T = 128;
+    for (let i = 0; i < 256; i++) {
+      wB += hist[i]; if (!wB) continue; const wF = n - wB; if (!wF) break;
+      sumB += i * hist[i]; const mB = sumB / wB, mF = (sum - sumB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > best) { best = v; T = i; }
+    }
+    T = Math.max(105, Math.min(215, T)); thr = T;
+    const m0 = new Uint8Array(n);
+    for (let i = 0; i < n; i++) m0[i] = boxLike(px[i * 4], px[i * 4 + 1], px[i * 4 + 2], T) ? 1 : 0;
+    // close small gaps (lettering, thin printed lines) so the box stays one region: grow twice, shrink twice
+    const pass = (src, grow) => {
+      const out = new Uint8Array(n);
+      for (let y = 0; y < ah; y++) for (let x = 0; x < AW; x++) {
+        const i = y * AW + x;
+        const l = x > 0 ? src[i - 1] : grow ? 0 : 1, r = x < AW - 1 ? src[i + 1] : grow ? 0 : 1;
+        const u = y > 0 ? src[i - AW] : grow ? 0 : 1, dn = y < ah - 1 ? src[i + AW] : grow ? 0 : 1;
+        out[i] = grow ? (src[i] | l | r | u | dn) : (src[i] & l & r & u & dn);
+      }
+      return out;
+    };
+    let m = pass(pass(pass(pass(m0, true), true), false), false);
+    // connected bright regions; keep the best upright rectangle
+    const seen = new Uint8Array(n), stack = new Int32Array(n); let pick = null;
+    for (let s = 0; s < n; s++) {
+      if (!m[s] || seen[s]) continue;
+      let top = 0, area = 0, x0 = AW, x1 = 0, y0 = ah, y1 = 0; stack[top++] = s; seen[s] = 1;
+      while (top) {
+        const p = stack[--top], x = p % AW, y = (p / AW) | 0; area++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && m[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; stack[top++] = p - 1; }
+        if (x < AW - 1 && m[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; stack[top++] = p + 1; }
+        if (y > 0 && m[p - AW] && !seen[p - AW]) { seen[p - AW] = 1; stack[top++] = p - AW; }
+        if (y < ah - 1 && m[p + AW] && !seen[p + AW]) { seen[p + AW] = 1; stack[top++] = p + AW; }
+      }
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, fill = area / (bw * bh), asp = bh / bw, frac = area / n;
+      const touches = (x0 === 0) + (y0 === 0) + (x1 === AW - 1) + (y1 === ah - 1);
+      if (frac < 0.012 || frac > 0.6 || fill < 0.62 || asp < 1.05 || asp > 2.5 || touches >= 2) continue;
+      const score = area * fill;
+      if (!pick || score > pick.score) pick = { score, x0, y0, x1, y1 };
+    }
+    if (!pick) return null;
+    const k = vw / AW, bw = (pick.x1 - pick.x0 + 1) * k, bh = (pick.y1 - pick.y0 + 1) * k;
+    const mx = pick.x0 * k + bw / 2, my = pick.y0 * k + bh / 2, h = Math.max(bh, bw * CH / CW) * 1.07, w = h * CW / CH;
+    return { x: mx - w / 2, y: my - h / 2, w, h };
+  }
+
+  /* Remove whatever surrounds the box inside the crop: flood in from the edges over pixels that do not look like the box. */
+  function refine() {
+    rctx.globalCompositeOperation = 'source-over'; rctx.clearRect(0, 0, RW, RH); rctx.drawImage(cut, 0, 0, RW, RH);
+    const im = rctx.getImageData(0, 0, RW, RH), p = im.data, n = RW * RH, bg = new Uint8Array(n), stack = new Int32Array(n);
+    let top = 0, removed = 0;
+    const push = (i) => { if (!bg[i] && !boxLike(p[i * 4], p[i * 4 + 1], p[i * 4 + 2], thr - 12)) { bg[i] = 1; stack[top++] = i; } };
+    for (let x = 0; x < RW; x++) { push(x); push((RH - 1) * RW + x); }
+    for (let y = 0; y < RH; y++) { push(y * RW); push(y * RW + RW - 1); }
+    while (top) {
+      const i = stack[--top], x = i % RW, y = (i / RW) | 0; removed++;
+      if (x > 0) push(i - 1); if (x < RW - 1) push(i + 1); if (y > 0) push(i - RW); if (y < RH - 1) push(i + RW);
+    }
+    if (removed > n * 0.7) return;                    // nothing box-like left: keep the plain crop
+    for (let i = 0; i < n; i++) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 255; p[i * 4 + 3] = bg[i] ? 0 : 255; }
+    rctx.putImageData(im, 0, 0);
+    cx.globalCompositeOperation = 'destination-in'; cx.imageSmoothingEnabled = true; cx.drawImage(rf, 0, 0, CW, CH);
+  }
+
+  function drawCamera() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return;
+    let sx, sy, sw, sh;
+    if (auto) { sx = auto.x; sy = auto.y; sw = auto.w; sh = auto.h; }
+    else {
+      sh = vh * (zoom.value / 100); sw = sh * CW / CH;
+      if (sw > vw * 0.98) { sw = vw * 0.98; sh = sw * CH / CW; }
+      sx = (vw - sw) / 2; sy = (vh - sh) / 2;
+    }
+    cx.globalCompositeOperation = 'source-over'; cx.clearRect(0, 0, CW, CH);
+    cx.drawImage(video, sx, sy, sw, sh, 0, 0, CW, CH);
+    if (auto) refine();
+    cx.globalCompositeOperation = 'destination-in'; cx.drawImage(mask, 0, 0);
+    tex.needsUpdate = true;
+  }
+
+  let hintKey = '';
+  function say(key, text) { if (key !== hintKey) { hintKey = key; hint.textContent = text; hint.classList.remove('off'); } }
+  function track(d) {
+    liveT += d;
+    const f = detect();
+    if (f) {
+      lostT = 0;
+      if (!auto) { auto = f; lockT = 0; }
+      else {
+        const dev = (Math.abs(f.x - auto.x) + Math.abs(f.y - auto.y) + Math.abs(f.h - auto.h)) / auto.h;
+        auto.x += (f.x - auto.x) * 0.35; auto.y += (f.y - auto.y) * 0.35; auto.w += (f.w - auto.w) * 0.35; auto.h += (f.h - auto.h) * 0.35;
+        lockT = dev < 0.09 ? lockT + d : 0;
+      }
+    } else { lostT += d; if (lostT > 0.6) { auto = null; lockT = 0; } }
+    frame.visible = !auto; zoomRow.classList.toggle('hide', !!auto);
+    if (auto) say('found', '箱を見つけました。そのまま動かさずに');
+    else if (liveT > 5) say('help', '箱が見つかりません。箱より暗い色の机や布の上に置くか、金の枠に合わせて「この位置で決める」を押してください');
+    else say('look', '箱をカメラに映してください');
+    if (auto && lockT > 1.3) setState('set');
+  }
+
+  let elev = 0.5;
+  function fit() {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    cam.aspect = w / h;
+    const half = Math.tan((cam.fov * Math.PI / 180) / 2);
+    const dist = Math.max(112 / (half * cam.aspect), 100 / half);
+    elev = cam.aspect < 0.8 ? 0.5 : 0.36;
+    const ty = 46, tz = -S.STAGE.back;
+    cam.position.set(0, ty + dist * Math.sin(elev), tz + dist * Math.cos(elev));
+    cam.lookAt(0, ty, tz); cam.updateProjectionMatrix();
+    pivot.rotation.x = -elev * 0.55;
+  }
+  window.addEventListener('resize', fit); fit();
+
+  // states: 'starting' -> 'live' (camera in the frame) -> 'set' (frozen picture, show begins)
+  let state = 'starting', shown = 0;
+  function setState(s) {
+    state = s;
+    shoot.classList.toggle('hide', s === 'starting' || demo);
+    zoomRow.classList.toggle('hide', s !== 'live');
+    frame.visible = s === 'live';
+    if (s === 'live') { auto = null; lockT = 0; lostT = 0; liveT = 0; hintKey = ''; shoot.textContent = 'この位置で決める'; }
+    if (s === 'set') { hint.classList.add('off'); shoot.textContent = '撮り直す'; shown = 0; }
+    $('photo').classList.toggle('hide', s !== 'set');
+  }
+  shoot.addEventListener('click', () => setState(state === 'live' ? 'set' : 'live'));
+  $('music').addEventListener('click', S.playMelody);
+
+  // "LINEで送る": hand this page to someone on LINE; the link opens in their own browser, where the camera works
+  $('send').addEventListener('click', () => {
+    const url = location.origin + location.pathname + '?openExternalBrowser=1';
+    location.href = 'https://line.me/R/share?text=' + encodeURIComponent('ふたりの小さな舞台\n' + url);
+  });
+
+  // "写真を共有": save the scene as a picture and hand it to the phone's share sheet (LINE is one of the choices)
+  let wantPhoto = false;
+  $('photo').addEventListener('click', () => { wantPhoto = true; });
+  function sharePhoto(blob) {
+    if (!blob) return;
+    const file = new File([blob], 'yuki-no-mura.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'ふたりの小さな舞台' }).catch(() => {});
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+  }
+
+  function useStandIn(message) {
+    drawStandIn(); setState('set'); shoot.classList.add('hide');
+    if (message) { hint.textContent = message; hint.classList.remove('off'); }
+  }
+  function startCamera() {
+    $('intro').classList.add('hide'); hint.classList.remove('off');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return useStandIn('このブラウザではカメラを使えません。仮の箱で表示しています。');
+    navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } })
+      .then((stream) => { video.srcObject = stream; return video.play(); })
+      .then(() => setState('live'))
+      .catch(() => useStandIn('カメラを使えませんでした。設定でカメラを許可して開き直してください。今は仮の箱で表示しています。'));
+  }
+  if (demo) { $('intro').classList.add('hide'); useStandIn(''); }
+  else {
+    if (window.__inLine) $('introNote').textContent = 'うまく映らないときは、右上のメニューから「ブラウザで開く」を選んでください。';
+    $('start').addEventListener('click', startCamera);
+  }
+  // someone who arrived through a LINE link does not need the "send on LINE" button
+  if (location.search.indexOf('openExternalBrowser=1') >= 0) $('send').classList.add('hide');
+
+  let last = performance.now();
+  function loop(now) {
+    const t = now / 1000, d = Math.min(0.1, (now - last) / 1000); last = now;
+    if (state === 'live') { track(d); if (state === 'live') drawCamera(); }
+    if (state === 'set') shown += d;
+    frame.material.opacity = 1;
+    stage.update(t, d, state === 'set' ? 2.0 + shown : 1.6);
+    renderer.render(scene, cam);
+    if (wantPhoto) { wantPhoto = false; renderer.domElement.toBlob(sharePhoto, 'image/png'); }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
